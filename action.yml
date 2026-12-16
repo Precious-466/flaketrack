@@ -10,12 +10,34 @@ inputs:
     description: "Glob pattern(s) for JUnit XML reports, one per line."
     required: true
     default: "**/junit*.xml"
+  github-token:
+    description: "Token used to read and write the flaketrack-data branch. Needs 'contents: write'."
+    required: false
+    default: ${{ github.token }}
+  save-history:
+    description: "Save each run to the flaketrack-data branch and compare against past runs. Set to false to only check the current run."
+    required: false
+    default: "true"
+  history-limit:
+    description: "How many past runs to keep on the data branch. Older runs are deleted."
+    required: false
+    default: "200"
+  flaky-threshold:
+    description: "Flip rate (0 to 1) at which a test counts as flaky, once it has at least 5 runs of history."
+    required: false
+    default: "0.3"
 
 outputs:
   total:
     description: "Number of test cases found."
   failed:
     description: "Number of failed or errored test cases."
+  new-failures:
+    description: "Failing tests with no sign of flakiness."
+  flaky-failures:
+    description: "Failing tests that are known to be flaky."
+  flaky-tests:
+    description: "Number of tests currently considered flaky."
 
 runs:
   using: "node20"
