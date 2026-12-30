@@ -50,6 +50,7 @@ That's all the setup. There is no server or account: history is stored as small 
 | `save-history`    | `true`                | Set to `false` to check only the current run without reading or saving history.     |
 | `history-limit`   | `200`                 | How many runs to keep. Older runs are deleted in the same commit as a new one.      |
 | `flaky-threshold` | `0.3`                 | Flip rate (0 to 1) at which a test counts as flaky, once it has 5+ runs of history. |
+| `slow-factor`     | `2`                   | Report a passing test that takes this many times its usual duration. `0` = off.     |
 
 ### Outputs
 
@@ -60,6 +61,7 @@ That's all the setup. There is no server or account: history is stored as small 
 | `new-failures`   | Failing tests with no sign of flakiness.    |
 | `flaky-failures` | Failing tests that are known to be flaky.   |
 | `flaky-tests`    | Number of tests currently considered flaky. |
+| `slow-tests`     | Passing tests much slower than usual.       |
 
 ## How flaky tests are detected
 
@@ -69,6 +71,10 @@ FlakeTrack uses two rules, both computed from the run history:
 2. **Flip rate.** For each test, FlakeTrack counts how often its result changes between consecutive runs. A real bug makes a test flip once (pass → fail) and stay failed; a flaky test keeps flipping. Once a test has at least 5 runs of history, a flip rate at or above `flaky-threshold` marks it as flaky.
 
 Each run's job summary splits failures into **new failures** (look at these first) and **failures from known flaky tests**, and lists the flakiest tests with their flip rate.
+
+## How slow tests are detected
+
+FlakeTrack compares each passing test with its **median duration** over earlier passing runs of the same workflow. A test is listed as "slower than usual" when it takes at least `slow-factor` times that long and at least 0.5 seconds more. It needs 5 earlier passing runs first. Slow tests are only reported; they never fail your build.
 
 ## How tests are identified
 

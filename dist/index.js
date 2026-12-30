@@ -67292,6 +67292,86 @@ function classifyFailures(current, history, threshold) {
 
 /***/ }),
 
+/***/ 4174:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.MIN_SLOWDOWN_MS = exports.MIN_RUNS_FOR_BASELINE = void 0;
+exports.findSlowTests = findSlowTests;
+exports.timesSlower = timesSlower;
+/** Fewer earlier runs than this and there is no reliable "usual" duration. */
+exports.MIN_RUNS_FOR_BASELINE = 5;
+/** Ignore smaller slowdowns: 2 ms -> 10 ms is 5x slower, but it is only noise. */
+exports.MIN_SLOWDOWN_MS = 500;
+/**
+ * Tests that passed in the current run but took at least `factor` times their
+ * usual duration, biggest slowdown first. A factor of 0 or less turns this off.
+ *
+ * Only passing results count, because a failing test may stop early or wait for
+ * a timeout. Only runs of the same workflow are compared, because another
+ * workflow may use a different machine. `history` may include the current run.
+ */
+function findSlowTests(current, history, factor) {
+    if (factor <= 0)
+        return [];
+    const earlier = new Map(); // test id -> one duration per run
+    for (const run of history) {
+        const isCurrent = run.runId === current.runId && run.attempt === current.attempt;
+        if (isCurrent || run.workflow !== current.workflow)
+            continue;
+        for (const [id, ms] of passingDurations(run)) {
+            const durations = earlier.get(id);
+            if (durations)
+                durations.push(ms);
+            else
+                earlier.set(id, [ms]);
+        }
+    }
+    const slow = [];
+    for (const [id, currentMs] of passingDurations(current)) {
+        const durations = earlier.get(id) ?? [];
+        if (durations.length < exports.MIN_RUNS_FOR_BASELINE)
+            continue;
+        const usualMs = median(durations);
+        if (currentMs - usualMs < exports.MIN_SLOWDOWN_MS)
+            continue;
+        if (currentMs >= usualMs * factor)
+            slow.push({ id, usualMs, currentMs });
+    }
+    return slow.sort((a, b) => b.currentMs - b.usualMs - (a.currentMs - a.usualMs) ||
+        a.id.localeCompare(b.id));
+}
+/** Duration per passing test. If an ID appears more than once, the slowest one counts. */
+function passingDurations(run) {
+    const durations = new Map();
+    for (const t of run.tests) {
+        if (t.status !== "passed")
+            continue;
+        durations.set(t.id, Math.max(durations.get(t.id) ?? 0, t.durationMs));
+    }
+    return durations;
+}
+/** The median, unlike the average, is not thrown off by one unusually slow run. */
+function median(values) {
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 1
+        ? sorted[mid]
+        : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+/** How many times slower than usual, for example "3.2x". */
+function timesSlower(test) {
+    if (test.usualMs === 0)
+        return "n/a"; // can't divide by zero
+    const times = test.currentMs / test.usualMs;
+    return `${times.toFixed(1)}x`;
+}
+
+
+/***/ }),
+
 /***/ 9248:
 /***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
 
@@ -67481,6 +67561,7 @@ const glob = __importStar(__nccwpck_require__(7206));
 const promises_1 = __nccwpck_require__(1455);
 const branch_storage_1 = __nccwpck_require__(5727);
 const detect_1 = __nccwpck_require__(80);
+const slow_1 = __nccwpck_require__(4174);
 const github_1 = __nccwpck_require__(9248);
 const parser_1 = __nccwpck_require__(7196);
 const record_1 = __nccwpck_require__(4846);
@@ -67511,9 +67592,11 @@ async function run() {
     const report = (0, detect_1.classifyFailures)(current, history, threshold);
     const flakyNow = (0, detect_1.findFlakyTests)(history);
     const flakiest = (0, detect_1.flakiestTests)((0, detect_1.scoreTests)(history), threshold).slice(0, 10);
+    const slow = (0, slow_1.findSlowTests)(current, history, numberInput("slow-factor", 2));
     core.setOutput("new-failures", report.newFailures.length);
     core.setOutput("flaky-failures", report.flakyFailures.length);
     core.setOutput("flaky-tests", new Set([...flakyNow.map((f) => f.id), ...flakiest.map((f) => f.id)]).size);
+    core.setOutput("slow-tests", slow.length);
     const summary = core.summary
         .addHeading("FlakeTrack", 2)
         .addTable([
@@ -67557,6 +67640,24 @@ async function run() {
                 `<code>${escapeHtml(t.id)}</code>`,
                 `${Math.round(t.flipRate * 100)}%`,
                 `${t.failures} / ${t.runs}`,
+            ]),
+        ]);
+    }
+    if (slow.length > 0) {
+        summary.addHeading("Slower than usual", 3).addTable([
+            [
+                { data: "Test", header: true },
+                { data: "Usual", header: true },
+                { data: "This run", header: true },
+                { data: "Slower by", header: true },
+            ],
+            ...slow
+                .slice(0, 10)
+                .map((t) => [
+                `<code>${escapeHtml(t.id)}</code>`,
+                seconds(t.usualMs),
+                seconds(t.currentMs),
+                (0, slow_1.timesSlower)(t),
             ]),
         ]);
     }
@@ -67615,6 +67716,9 @@ function numberInput(name, fallback) {
     if (raw === "" || Number.isNaN(value))
         return fallback;
     return value;
+}
+function seconds(ms) {
+    return `${(ms / 1000).toFixed(2)}s`;
 }
 function escapeHtml(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

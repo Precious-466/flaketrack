@@ -26,6 +26,10 @@ inputs:
     description: "Flip rate (0 to 1) at which a test counts as flaky, once it has at least 5 runs of history."
     required: false
     default: "0.3"
+  slow-factor:
+    description: "Report a passing test as slow when it takes at least this many times its usual duration. Set to 0 to turn off."
+    required: false
+    default: "2"
 
 outputs:
   total:
@@ -38,6 +42,8 @@ outputs:
     description: "Failing tests that are known to be flaky."
   flaky-tests:
     description: "Number of tests currently considered flaky."
+  slow-tests:
+    description: "Number of passing tests that were much slower than usual."
 
 runs:
   using: "node20"

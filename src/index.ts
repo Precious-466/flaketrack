@@ -9,6 +9,7 @@ import {
   flakiestTests,
   scoreTests,
 } from "./core/detect";
+import { findSlowTests, timesSlower } from "./core/slow";
 import { createGitApi } from "./github";
 import { parseJUnit, summarise } from "./parser";
 import { toRunRecord } from "./record";
@@ -46,6 +47,7 @@ async function run(): Promise<void> {
   const report = classifyFailures(current, history, threshold);
   const flakyNow = findFlakyTests(history);
   const flakiest = flakiestTests(scoreTests(history), threshold).slice(0, 10);
+  const slow = findSlowTests(current, history, numberInput("slow-factor", 2));
 
   core.setOutput("new-failures", report.newFailures.length);
   core.setOutput("flaky-failures", report.flakyFailures.length);
@@ -53,6 +55,8 @@ async function run(): Promise<void> {
     "flaky-tests",
     new Set([...flakyNow.map((f) => f.id), ...flakiest.map((f) => f.id)]).size,
   );
+
+  core.setOutput("slow-tests", slow.length);
 
   const summary = core.summary
     .addHeading("FlakeTrack", 2)
@@ -103,6 +107,24 @@ async function run(): Promise<void> {
         `${Math.round(t.flipRate * 100)}%`,
         `${t.failures} / ${t.runs}`,
       ]),
+    ]);
+  }
+  if (slow.length > 0) {
+    summary.addHeading("Slower than usual", 3).addTable([
+      [
+        { data: "Test", header: true },
+        { data: "Usual", header: true },
+        { data: "This run", header: true },
+        { data: "Slower by", header: true },
+      ],
+      ...slow
+        .slice(0, 10)
+        .map((t) => [
+          `<code>${escapeHtml(t.id)}</code>`,
+          seconds(t.usualMs),
+          seconds(t.currentMs),
+          timesSlower(t),
+        ]),
     ]);
   }
   await summary.write();
@@ -173,6 +195,10 @@ function numberInput(name: string, fallback: number): number {
   const value = Number(raw);
   if (raw === "" || Number.isNaN(value)) return fallback;
   return value;
+}
+
+function seconds(ms: number): string {
+  return `${(ms / 1000).toFixed(2)}s`;
 }
 
 function escapeHtml(s: string): string {
