@@ -90,7 +90,7 @@ The same shape is used for the data branch and, later, for the dashboard API. On
 
 ```bash
 npm install
-npm test          # parser tests against sample reports in test/fixtures
+npm test          # run all tests (sample reports are in test/fixtures)
 npm run typecheck
 npm run build     # bundles to dist/ — commit dist/, GitHub runs it directly
 ```
